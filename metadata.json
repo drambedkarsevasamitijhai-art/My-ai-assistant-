@@ -1,0 +1,6 @@
+{
+  "name": "AI Infinity",
+  "description": "Futuristic AI Brain holographic command center with local-first intelligence studios, Code Studio IDE, Data Analyst, Knowledge Vault, and configurable AI providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
