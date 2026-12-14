@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Architecture
-import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Hub
@@ -77,7 +77,7 @@ fun AiToolsHubScreen(
             accentColorIndex = 0,
             tools = listOf(
                 ToolEntry("AI Core Laboratory", "Models, neural matrix & provider config", Routes.AI_CORE, Icons.Outlined.Psychology, "CORE"),
-                ToolEntry("AI Assistant Studio", "Conversation, voice & file context", Routes.ASSISTANT, Icons.Outlined.Chat, "CHAT"),
+                ToolEntry("AI Assistant Studio", "Conversation, voice & file context", Routes.ASSISTANT, Icons.AutoMirrored.Outlined.Chat, "CHAT"),
                 ToolEntry("AI Writer Studio", "10 specialized writing modes", Routes.WRITER, Icons.Outlined.EditNote, "WRITE"),
                 ToolEntry("AI Research Studio", "Source collection & citation pipeline", Routes.RESEARCH, Icons.Outlined.Science, "RESEARCH")
             )
@@ -107,7 +107,7 @@ fun AiToolsHubScreen(
             tools = listOf(
                 ToolEntry("Data Analyst", "CSV stats, cleaning & interactive charts", Routes.DATA_ANALYST, Icons.Outlined.Analytics, "DATA"),
                 ToolEntry("Learning Studio", "Flashcards, MCQs, quizzes & progress", Routes.LEARNING, Icons.Outlined.School, "STUDY"),
-                ToolEntry("Smart Planner & Vault", "Local-first notes, tasks & backups", Routes.PROJECTS, Icons.Outlined.EventNote, "VAULT"),
+                ToolEntry("Smart Planner & Vault", "Local-first notes, tasks & backups", Routes.PROJECTS, Icons.AutoMirrored.Outlined.EventNote, "VAULT"),
                 ToolEntry("Privacy & Security Center", "Permissions, Keystore & data controls", Routes.PRIVACY, Icons.Outlined.Security, "PRIVACY")
             )
         )

@@ -1,23 +1,13 @@
 package com.example.features.security
 
-import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,15 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Button
@@ -46,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -76,10 +60,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.common.CommandCenterViewModel
 import com.example.core.design.AiBrainHologram
@@ -106,7 +88,6 @@ fun FaceScanLockScreen(
 ) {
     val colors = LocalAiInfinityColors.current
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findFragmentActivity() }
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
 
@@ -119,20 +100,6 @@ fun FaceScanLockScreen(
         mutableStateOf(biometricManager.canAuthenticate(allowedAuthenticators))
     }
 
-    var hasCameraPerm by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var hasMicPerm by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var useLiveCameraReticle by remember { mutableStateOf(hasCameraPerm) }
-
     var isScanning by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var autoTriggered by remember { mutableStateOf(false) }
@@ -142,27 +109,6 @@ fun FaceScanLockScreen(
     var dobInput by remember(prefs.userDateOfBirth) { mutableStateOf(prefs.userDateOfBirth) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val mediaPermsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val camOk = grants[Manifest.permission.CAMERA] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val micOk = grants[Manifest.permission.RECORD_AUDIO] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        hasCameraPerm = camOk
-        hasMicPerm = micOk
-        if (camOk) useLiveCameraReticle = true
-        when {
-            camOk && micOk -> {
-                statusMessage = "Camera & Microphone allowed. Opening AI Infinity..."
-                viewModel.completeMediaAccessAndOpen("Camera & Microphone Allowed")
-            }
-            camOk -> statusMessage = "Camera allowed. Please allow Microphone or enter your details below."
-            micOk -> statusMessage = "Microphone allowed. Please allow Camera or enter your details below."
-            else -> statusMessage = "Permissions denied. Allow Camera & Microphone or enter your details below to open."
-        }
-    }
-
     fun launchBiometricFaceScan() {
         val host = activity ?: run {
             statusMessage = "Biometric prompt host unavailable."
@@ -170,7 +116,7 @@ fun FaceScanLockScreen(
         }
         biometricStatus = biometricManager.canAuthenticate(allowedAuthenticators)
         if (biometricStatus != BiometricManager.BIOMETRIC_SUCCESS) {
-            statusMessage = "Face Unlock not enrolled on device. Use Camera & Mic or enter Name, Mobile & DOB."
+            statusMessage = "Face Unlock not enrolled on device. Enter your details below to open."
             return
         }
 
@@ -197,7 +143,7 @@ fun FaceScanLockScreen(
                         errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
                         errorCode == BiometricPrompt.ERROR_CANCELED
                     ) {
-                        "Scan canceled. Use Camera & Mic or enter details to open."
+                        "Scan canceled. Enter your details below to open."
                     } else {
                         errString.toString()
                     }
@@ -273,8 +219,8 @@ fun FaceScanLockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 StatusPill(
-                    label = if (hasCameraPerm && hasMicPerm) "CAMERA & MIC READY" else "ACCESS & PROFILE GATE",
-                    color = if (hasCameraPerm && hasMicPerm) colors.success else colors.cyberCyan
+                    label = "AI BRAIN COMMAND GATE",
+                    color = colors.cyberCyan
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -284,65 +230,25 @@ fun FaceScanLockScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Allow Camera & Mic or Enter Details to Open",
+                    text = "Enter Your Details to Open Assistant",
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.cyberCyan,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Holographic AI Brain or Live Front-Camera Reticle
+                // Holographic AI Brain Core
                 Box(
-                    modifier = Modifier.size(196.dp),
+                    modifier = Modifier.size(204.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (hasCameraPerm && useLiveCameraReticle) {
-                        var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                runCatching { cameraProviderRef?.unbindAll() }
-                            }
-                        }
-                        AndroidView(
-                            factory = { ctx ->
-                                val previewView = PreviewView(ctx).apply {
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                }
-                                val providerFuture = ProcessCameraProvider.getInstance(ctx)
-                                providerFuture.addListener({
-                                    runCatching {
-                                        val provider = providerFuture.get()
-                                        cameraProviderRef = provider
-                                        val preview = Preview.Builder().build().also {
-                                            it.surfaceProvider = previewView.surfaceProvider
-                                        }
-                                        val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
-                                            CameraSelector.DEFAULT_FRONT_CAMERA
-                                        } else {
-                                            CameraSelector.DEFAULT_BACK_CAMERA
-                                        }
-                                        provider.unbindAll()
-                                        provider.bindToLifecycle(lifecycleOwner, selector, preview)
-                                    }.onFailure {
-                                        useLiveCameraReticle = false
-                                    }
-                                }, ContextCompat.getMainExecutor(ctx))
-                                previewView
-                            },
-                            modifier = Modifier
-                                .size(152.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, colors.cyberCyan, CircleShape)
-                        )
-                    } else {
-                        AiBrainHologram(
-                            size = 176.dp,
-                            animationIntensity = prefs.animationIntensity,
-                            isProcessing = isScanning,
-                            coreLabel = if (isScanning) "SCANNING" else "READY",
-                            statusSubLabel = "VOICE ASSISTANT"
-                        )
-                    }
+                    AiBrainHologram(
+                        size = 184.dp,
+                        animationIntensity = prefs.animationIntensity,
+                        isProcessing = isScanning,
+                        coreLabel = if (isScanning) "SCANNING" else "AI CORE",
+                        statusSubLabel = "VOICE ASSISTANT"
+                    )
 
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cornerLen = 22.dp.toPx()
@@ -366,133 +272,25 @@ fun FaceScanLockScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // OPTION 1: CAMERA & MICROPHONE (+ OPTIONAL FACE SCAN)
-                HolographicPanel(
-                    accentColor = colors.cyberCyan,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Option 1: Camera & Microphone Access",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.softWhite
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Allow Camera and Microphone to open AI Infinity right away (no PIN or code required).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatusPill(
-                            label = if (hasCameraPerm) "CAM: ALLOWED" else "CAM: NEEDED",
-                            color = if (hasCameraPerm) colors.success else colors.warning
-                        )
-                        StatusPill(
-                            label = if (hasMicPerm) "MIC: ALLOWED" else "MIC: NEEDED",
-                            color = if (hasMicPerm) colors.success else colors.warning
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (!hasCameraPerm || !hasMicPerm) {
-                        Button(
-                            onClick = {
-                                mediaPermsLauncher.launch(
-                                    arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.cyberCyan,
-                                contentColor = colors.primaryBg
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("allow_camera_mic_button")
-                        ) {
-                            Icon(Icons.Outlined.CameraAlt, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Outlined.Mic, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Allow Camera & Microphone to Open")
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                viewModel.completeMediaAccessAndOpen("Camera & Microphone Allowed")
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.cyberCyan,
-                                contentColor = colors.primaryBg
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("open_app_media_ready_button")
-                        ) {
-                            Icon(Icons.Outlined.LockOpen, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open App (Camera & Mic Ready)")
-                        }
-                    }
-
-                    if (biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { launchBiometricFaceScan() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("scan_face_unlock_button")
-                        ) {
-                            Icon(Icons.Outlined.Face, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Scan Face to Open App")
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderSubtle)
-                    Text(
-                        text = "OR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.goldenCircuit
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderSubtle)
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // OPTION 2: NAME, MOBILE NUMBER & DATE OF BIRTH (NO CODE / NO OTP)
+                // NAME, MOBILE NUMBER & DATE OF BIRTH (NO CODE / NO CAMERA OR MIC ON INTERFACE)
                 HolographicPanel(
                     accentColor = colors.electricViolet,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Option 2: Name, Mobile & Date of Birth",
+                        text = "Personal Profile Details",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.softWhite
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Enter your details below to open the app directly on this device.",
+                        text = "Enter your name, mobile number, and date of birth to open AI Infinity. Camera & Microphone controls are available inside Settings.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedText
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = fullNameInput,
@@ -510,7 +308,7 @@ fun FaceScanLockScreen(
                             .testTag("profile_name_input")
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = mobileInput,
@@ -533,7 +331,7 @@ fun FaceScanLockScreen(
                             .testTag("profile_mobile_input")
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = dobInput,
@@ -573,7 +371,7 @@ fun FaceScanLockScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Button(
                         onClick = {
@@ -597,7 +395,7 @@ fun FaceScanLockScreen(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.electricViolet,
+                            containerColor = colors.cyberCyan,
                             contentColor = colors.primaryBg
                         ),
                         modifier = Modifier
@@ -607,7 +405,22 @@ fun FaceScanLockScreen(
                     ) {
                         Icon(Icons.Outlined.LockOpen, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open App with Details")
+                        Text("Open App")
+                    }
+
+                    if (biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { launchBiometricFaceScan() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("scan_face_unlock_button")
+                        ) {
+                            Icon(Icons.Outlined.Face, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Scan Face to Open App")
+                        }
                     }
                 }
             }

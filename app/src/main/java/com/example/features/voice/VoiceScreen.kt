@@ -25,10 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -75,7 +75,7 @@ fun VoiceScreen(
     val languages = listOf(
         "English (US)" to Locale.US,
         "English (UK)" to Locale.UK,
-        "Spanish" to Locale("es", "ES"),
+        "Spanish" to Locale.forLanguageTag("es-ES"),
         "French" to Locale.FRENCH,
         "Japanese" to Locale.JAPAN
     )
@@ -292,7 +292,7 @@ fun VoiceScreen(
                                 .weight(1f)
                                 .testTag("voice_speak_button")
                         ) {
-                            Icon(Icons.Outlined.VolumeUp, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Speak TTS")
                         }

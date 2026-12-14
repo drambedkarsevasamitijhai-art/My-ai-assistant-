@@ -22,16 +22,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Architecture
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BatteryStd
-import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
@@ -109,7 +109,7 @@ fun HomeScreen(
     }
 
     val modules = listOf(
-        QuickModuleItem("AI Assistant", "Multimodal holographic chat", Icons.Outlined.Chat, Routes.ASSISTANT, 0),
+        QuickModuleItem("AI Assistant", "Multimodal holographic chat", Icons.AutoMirrored.Outlined.Chat, Routes.ASSISTANT, 0),
         QuickModuleItem("AI Writer", "Articles, resumes & rewrites", Icons.Outlined.EditNote, Routes.WRITER, 1),
         QuickModuleItem("AI Research", "Source pipeline & citations", Icons.Outlined.Science, Routes.RESEARCH, 2),
         QuickModuleItem("Document Studio", "PDF, CSV, TXT & OCR viewer", Icons.Outlined.Description, Routes.DOCUMENTS, 0),
@@ -119,7 +119,7 @@ fun HomeScreen(
         QuickModuleItem("AI App Builder", "Software factory pipeline", Icons.Outlined.RocketLaunch, Routes.APP_BUILDER, 1),
         QuickModuleItem("Data Analyst", "Stats, cleaning & charts", Icons.Outlined.Analytics, Routes.DATA_ANALYST, 2),
         QuickModuleItem("Learning Studio", "Flashcards, quizzes & notes", Icons.Outlined.School, Routes.LEARNING, 0),
-        QuickModuleItem("Smart Planner", "Knowledge vault & tasks", Icons.Outlined.EventNote, Routes.PROJECTS, 1),
+        QuickModuleItem("Smart Planner", "Knowledge vault & tasks", Icons.AutoMirrored.Outlined.EventNote, Routes.PROJECTS, 1),
         QuickModuleItem("AI Agent Center", "Multi-role agent orchestration", Icons.Outlined.Hub, Routes.AGENTS, 2)
     )
 

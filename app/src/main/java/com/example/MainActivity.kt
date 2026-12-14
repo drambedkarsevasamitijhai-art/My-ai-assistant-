@@ -111,7 +111,7 @@ class MainActivity : FragmentActivity() {
                     (!activePrefs.faceLockEnabled || isUnlocked)
 
                 LaunchedEffect(enteredAppShell) {
-                    if (enteredAppShell && activePrefs?.welcomeVoiceEnabled == true) {
+                    if (enteredAppShell && activePrefs.welcomeVoiceEnabled) {
                         speaker.speak("Welcome to my assistant")
                     }
                 }
