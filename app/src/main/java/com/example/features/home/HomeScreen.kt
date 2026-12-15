@@ -79,6 +79,7 @@ import com.example.core.design.MetricChip
 import com.example.core.design.SectionHeader
 import com.example.core.design.StatusPill
 import com.example.core.navigation.Routes
+import com.example.core.voice.InfinityVoiceCommandCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +97,9 @@ fun HomeScreen(
     viewModel: CommandCenterViewModel,
     onNavigate: (String) -> Unit,
     onReplayWelcome: () -> Unit = {},
+    onSpeakText: (String) -> Unit = {},
+    onStopSpeaking: () -> Unit = {},
+    onCloseApp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAiInfinityColors.current
@@ -257,6 +261,17 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // TALK TO INFINITY VOICE COMMAND PANEL
+        item {
+            InfinityVoiceCommandCard(
+                viewModel = viewModel,
+                onNavigate = onNavigate,
+                onSpeakText = onSpeakText,
+                onStopSpeaking = onStopSpeaking,
+                onCloseApp = onCloseApp
+            )
         }
 
         // AI STATUS PANEL

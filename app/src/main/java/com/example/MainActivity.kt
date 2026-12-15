@@ -126,7 +126,10 @@ class MainActivity : FragmentActivity() {
                     else -> {
                         AiInfinityAppShell(
                             viewModel = viewModel,
-                            onReplayWelcome = { speaker.speak("Welcome to my assistant") }
+                            onReplayWelcome = { speaker.speak("Welcome to my assistant") },
+                            onSpeakText = { text -> speaker.speak(text) },
+                            onStopSpeaking = { speaker.stop() },
+                            onCloseApp = { moveTaskToBack(true) }
                         )
                     }
                 }
@@ -144,7 +147,10 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun AiInfinityAppShell(
     viewModel: CommandCenterViewModel,
-    onReplayWelcome: () -> Unit
+    onReplayWelcome: () -> Unit,
+    onSpeakText: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    onCloseApp: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -280,7 +286,10 @@ private fun AiInfinityAppShell(
                             HomeScreen(
                                 viewModel = viewModel,
                                 onNavigate = ::navigateTo,
-                                onReplayWelcome = onReplayWelcome
+                                onReplayWelcome = onReplayWelcome,
+                                onSpeakText = onSpeakText,
+                                onStopSpeaking = onStopSpeaking,
+                                onCloseApp = onCloseApp
                             )
                         }
                         composable(Routes.AI_TOOLS) {
@@ -304,7 +313,14 @@ private fun AiInfinityAppShell(
                             )
                         }
                         composable(Routes.ASSISTANT) {
-                            AssistantScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            AssistantScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() },
+                                onNavigate = ::navigateTo,
+                                onSpeakText = onSpeakText,
+                                onStopSpeaking = onStopSpeaking,
+                                onCloseApp = onCloseApp
+                            )
                         }
                         composable(Routes.WRITER) {
                             WriterScreen(viewModel = viewModel, onBack = { navController.popBackStack() })

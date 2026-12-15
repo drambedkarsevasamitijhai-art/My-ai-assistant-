@@ -56,6 +56,11 @@ class WelcomeVoiceSpeaker(context: Context) {
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "ai_infinity_welcome_${System.currentTimeMillis()}")
     }
 
+    fun stop() {
+        pendingText = null
+        tts?.stop()
+    }
+
     fun shutdown() {
         tts?.stop()
         tts?.shutdown()

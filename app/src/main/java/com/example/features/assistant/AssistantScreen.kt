@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -84,13 +86,20 @@ import com.example.core.design.HolographicPanel
 import com.example.core.design.LocalAiInfinityColors
 import com.example.core.design.StatusPill
 import com.example.core.design.StudioTopBar
+import com.example.core.voice.InfinityCommandEngine
+import com.example.core.voice.InfinityCommandResult
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun AssistantScreen(
     viewModel: CommandCenterViewModel,
     onBack: () -> Unit,
+    onNavigate: (String) -> Unit = {},
+    onSpeakText: (String) -> Unit = {},
+    onStopSpeaking: () -> Unit = {},
+    onCloseApp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAiInfinityColors.current
@@ -112,6 +121,9 @@ fun AssistantScreen(
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
     var pendingExportText by remember { mutableStateOf<String?>(null) }
     var isListeningVoice by remember { mutableStateOf(false) }
+    var autoSpeakReplies by remember { mutableStateOf(true) }
+
+    var pendingVoiceCommand by remember { mutableStateOf<String?>(null) }
 
     val speechRecognizer = remember {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -128,6 +140,7 @@ fun AssistantScreen(
             feedbackBanner = "On-device speech recognition service is unavailable on this device."
             return
         }
+        onStopSpeaking()
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { isListeningVoice = true }
             override fun onBeginningOfSpeech() {}
@@ -142,7 +155,7 @@ fun AssistantScreen(
                 isListeningVoice = false
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
-                    promptText = if (promptText.isBlank()) spoken else "$promptText $spoken"
+                    pendingVoiceCommand = spoken
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {}
@@ -244,9 +257,51 @@ fun AssistantScreen(
                 )
             }
 
+            // First check Infinity local voice/action commands (Call, Open App, Close App, Time, Date, Name, Talk)
+            viewModel.refreshTelemetry()
+            val commandResult = if (currentAttachName == null) {
+                InfinityCommandEngine.execute(
+                    rawInput = rawText,
+                    context = context,
+                    prefs = prefs,
+                    telemetry = viewModel.telemetry.value,
+                    onNavigate = onNavigate
+                )
+            } else {
+                InfinityCommandResult.ForwardToAiChat
+            }
+
+            if (commandResult is InfinityCommandResult.Handled) {
+                viewModel.repository.addChatMessage(
+                    ChatMessageEntity(
+                        sessionId = "default",
+                        role = "assistant",
+                        content = commandResult.displayReply,
+                        providerLabel = "Infinity • ${commandResult.actionLabel}"
+                    )
+                )
+                viewModel.repository.logActivity(
+                    studio = "AI Assistant",
+                    title = rawText.take(36),
+                    detail = commandResult.displayReply.take(80),
+                    status = "Success"
+                )
+                if (autoSpeakReplies) {
+                    onSpeakText(commandResult.spokenReply)
+                }
+                viewModel.setTaskStatus("Idle — Standby", incrementQueue = -1)
+                isGenerating = false
+                if (commandResult.shouldCloseAfterSpeak) {
+                    delay(1500)
+                    onCloseApp()
+                }
+                return@launch
+            }
+
+            val userNameHint = if (prefs.userName.isNotBlank()) " The user's name is ${prefs.userName}." else ""
             val result = viewModel.aiEngine.generateText(
                 prompt = combinedContext,
-                systemInstruction = "You are AI Infinity Assistant, a precise, technical, and helpful intelligence core.",
+                systemInstruction = "You are Infinity, a helpful, natural-speaking personal AI assistant.$userNameHint",
                 prefs = prefs,
                 allowLocalFallback = true
             )
@@ -261,6 +316,9 @@ fun AssistantScreen(
                             providerLabel = result.providerLabel
                         )
                     )
+                    if (autoSpeakReplies) {
+                        onSpeakText(result.text.take(320))
+                    }
                     viewModel.repository.logActivity(
                         studio = "AI Assistant",
                         title = rawText.take(36),
@@ -284,6 +342,15 @@ fun AssistantScreen(
         }
     }
 
+    LaunchedEffect(pendingVoiceCommand) {
+        val cmd = pendingVoiceCommand
+        if (!cmd.isNullOrBlank()) {
+            pendingVoiceCommand = null
+            promptText = cmd
+            sendPrompt()
+        }
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
@@ -296,15 +363,28 @@ fun AssistantScreen(
             .imePadding()
     ) {
         StudioTopBar(
-            title = "AI ASSISTANT",
-            subtitle = "Holographic Multimodal Workspace",
+            title = "INFINITY ASSISTANT",
+            subtitle = "Voice Commands & Conversational AI",
             onBack = onBack,
-            statusLabel = prefs.providerType.displayName,
+            statusLabel = if (autoSpeakReplies) "VOICE ON" else "MUTED",
             trailingAction = {
-                IconButton(onClick = {
-                    scope.launch { viewModel.repository.clearChat("default") }
-                }) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear conversation", tint = colors.mutedText)
+                Row {
+                    IconButton(onClick = {
+                        autoSpeakReplies = !autoSpeakReplies
+                        if (!autoSpeakReplies) onStopSpeaking()
+                    }) {
+                        Icon(
+                            imageVector = if (autoSpeakReplies) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                            contentDescription = if (autoSpeakReplies) "Mute auto-speak" else "Enable auto-speak",
+                            tint = if (autoSpeakReplies) colors.cyberCyan else colors.mutedText
+                        )
+                    }
+                    IconButton(onClick = {
+                        onStopSpeaking()
+                        scope.launch { viewModel.repository.clearChat("default") }
+                    }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear conversation", tint = colors.mutedText)
+                    }
                 }
             }
         )
@@ -418,6 +498,11 @@ fun AssistantScreen(
                     if (!isUser) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(onClick = {
+                                onSpeakText(msg.content.take(320))
+                            }) {
+                                Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = "Speak response", tint = colors.goldenCircuit)
+                            }
                             IconButton(onClick = {
                                 clipboard.setText(AnnotatedString(msg.content))
                                 feedbackBanner = "Copied response to clipboard."
