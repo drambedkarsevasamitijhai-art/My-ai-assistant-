@@ -8,6 +8,7 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import com.example.core.ai.InfinityKnowledgeBrain
 import com.example.core.datastore.AppPreferences
 import com.example.core.navigation.Routes
 import com.example.core.telemetry.DeviceTelemetry
@@ -29,18 +30,36 @@ sealed class InfinityCommandResult {
 object InfinityCommandEngine {
 
     private val wakePrefixRegex = Regex(
-        pattern = "^(?:hey|hi|hello|ok|okay|oye|sun|suno)?\\s*(?:ai\\s+)?(?:infinity|इन्फिनिटी)[,.:!?\\s]*",
+        pattern = "^(?:hey|hai|hi|hello|ok|okay|oye|sun|suno|हे|हाय|हेलो|ओके)?\\s*(?:ai\\s+)?(?:in\\s*finity|infiniti|infinity|इन्फिनिटी|इनफिनिटी)[,.:!?\\s]*",
+        option = RegexOption.IGNORE_CASE
+    )
+
+    private val wakeAnywhereRegex = Regex(
+        pattern = "(?:\\b(?:hey|hai|hi|hello|ok|okay|oye|ai)?\\s*(?:in\\s*finity|infiniti|infinity)\\b|इन्फिनिटी|इनफिनिटी)",
         option = RegexOption.IGNORE_CASE
     )
 
     private val phoneNumberRegex = Regex("""(\+?\d[\d\s\-]{4,}\d)""")
+
+    fun containsWakeWord(rawInput: String): Boolean {
+        return wakeAnywhereRegex.containsMatchIn(rawInput.trim())
+    }
+
+    fun stripWakeWord(rawInput: String): String {
+        val trimmed = rawInput.trim()
+        val match = wakeAnywhereRegex.find(trimmed) ?: return wakePrefixRegex.replaceFirst(trimmed, "").trim()
+        val after = trimmed.substring(match.range.last + 1).trimStart(',', '.', ':', '!', '?', ' ')
+        val before = trimmed.substring(0, match.range.first).trim()
+        return if (after.isNotBlank()) after else before
+    }
 
     fun execute(
         rawInput: String,
         context: Context,
         prefs: AppPreferences,
         telemetry: DeviceTelemetry,
-        onNavigate: (String) -> Unit
+        onNavigate: (String) -> Unit,
+        onSaveUserName: (String) -> Unit = {}
     ): InfinityCommandResult {
         val original = rawInput.trim()
         if (original.isBlank()) return InfinityCommandResult.ForwardToAiChat
@@ -49,24 +68,33 @@ object InfinityCommandEngine {
         val namePrefix = if (userName.isNotBlank()) "$userName, " else ""
 
         val lowerOriginal = original.lowercase(Locale.getDefault())
-        val cleaned = wakePrefixRegex.replaceFirst(original, "").trim()
+        val cleaned = if (containsWakeWord(original)) stripWakeWord(original) else original
         val cmd = cleaned.lowercase(Locale.getDefault())
 
-        // Bare wake word: "Infinity" / "Hey Infinity"
+        // 0. LEARN & REMEMBER USER'S NAME ("Mera naam Lucky Jaat hai", "My name is Lucky Jaat", "Call me Lucky Jaat")
+        val learnedName = extractUserNameToRemember(cleaned)
+        if (learnedName != null) {
+            onSaveUserName(learnedName)
+            val reply = "Got it, $learnedName! I have saved your name and I will always remember you, $learnedName."
+            return InfinityCommandResult.Handled(reply, reply, "MEMORY SAVED")
+        }
+
+        // Bare wake word: "Hey Infinity" / "Hai Infinity" / "Infinity"
         if (cmd.isBlank()) {
             val reply = if (userName.isNotBlank()) {
-                "Yes $userName, I am Infinity! Tell me to call someone, open an app, check the time or date, or just talk to me."
+                "Yes $userName, I am listening! Tell me to call someone, open an app, check the time or date, or talk to me."
             } else {
-                "Yes, I am Infinity! Tell me to call someone, open an app, check the time or date, or just talk to me."
+                "Yes, I am listening! Tell me to call someone, open an app, check the time or date, or talk to me."
             }
-            return InfinityCommandResult.Handled(reply, reply, "WAKE WORD")
+            return InfinityCommandResult.Handled(reply, reply, "AWAKE")
         }
 
         // 1. CLOSE / EXIT APP
         if (matchesAny(
                 cmd,
                 "close app", "app close", "band karo", "band kar", "close infinity",
-                "exit app", "app exit", "quit app", "bahar niklo", "minimize app", "close this app"
+                "exit app", "app exit", "quit app", "bahar niklo", "minimize app",
+                "close this app", "बंद करो", "ऐप बंद"
             ) || cmd == "close" || cmd == "exit" || cmd == "band"
         ) {
             val reply = "${namePrefix}Closing AI Infinity. See you soon!"
@@ -79,8 +107,11 @@ object InfinityCommandEngine {
         }
 
         // 2. CALL / DIALER
-        if (matchesAny(cmd, "call ", "call karo", "phone lagao", "dial ", "dialer", "call lagao", "phone karo") ||
-            cmd == "call" || cmd == "phone"
+        if (matchesAny(
+                cmd,
+                "call ", "call karo", "phone lagao", "dial ", "dialer", "call lagao",
+                "phone karo", "कॉल करो", "कॉल लगाओ", "फोन लगाओ", "फोन करो"
+            ) || cmd == "call" || cmd == "phone" || cmd == "कॉल"
         ) {
             return handleCallCommand(cleaned, context, namePrefix)
         }
@@ -88,7 +119,8 @@ object InfinityCommandEngine {
         // 3. TIME
         if (matchesAny(
                 cmd,
-                "time", "samay", "baje", "waqt", "clock", "kitna baja", "kitne baje"
+                "time", "samay", "baje", "waqt", "clock", "kitna baja", "kitne baje",
+                "समय", "टाइम", "कितने बजे"
             ) && !cmd.contains("open clock") && !cmd.contains("clock open")
         ) {
             val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
@@ -99,7 +131,8 @@ object InfinityCommandEngine {
         // 4. DATE & DAY
         if (matchesAny(
                 cmd,
-                "date", "tarikh", "tareekh", "aaj ka din", "today", "what day", "kaun sa din", "day today"
+                "date", "tarikh", "tareekh", "aaj ka din", "today", "what day",
+                "kaun sa din", "day today", "तारीख", "आज की तारीख", "आज का दिन"
             ) && !cmd.contains("date of birth") && !cmd.contains("dob") && !cmd.contains("birthday")
         ) {
             val dateStr = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
@@ -112,7 +145,7 @@ object InfinityCommandEngine {
                 cmd,
                 "my name", "mera naam", "mera name", "what is my name", "naam kya hai",
                 "mera profile", "my profile", "date of birth", "my dob", "mera dob",
-                "mera birthday", "my mobile", "mera number", "mobile number"
+                "mera birthday", "my mobile", "mera number", "mobile number", "मेरा नाम"
             )
         ) {
             val details = buildString {
@@ -127,7 +160,7 @@ object InfinityCommandEngine {
         }
 
         // 6. OPEN APP / STUDIO
-        if (matchesAny(cmd, "open ", " open", "kholo", "khol ", "launch ", "start ", "chalu karo")) {
+        if (matchesAny(cmd, "open ", " open", "kholo", "khol ", "launch ", "start ", "chalu karo", "खोलो", "ओपन")) {
             return handleOpenAppCommand(cmd, context, onNavigate, namePrefix)
         }
 
@@ -151,7 +184,53 @@ object InfinityCommandEngine {
             )
         }
 
+        // 9. INSTANT MATH & CORE SUBJECTS (Maths, English, Science, Paryavaran, GK)
+        val instantMath = InfinityKnowledgeBrain.trySolveMath(cleaned)
+        if (instantMath != null) {
+            val reply = "${namePrefix}$instantMath"
+            return InfinityCommandResult.Handled(reply, reply, "MATHS")
+        }
+
+        val offlineSubject = InfinityKnowledgeBrain.tryAnswerSubjectOffline(cleaned, userName)
+        if (offlineSubject != null) {
+            return InfinityCommandResult.Handled(offlineSubject, offlineSubject, "KNOWLEDGE")
+        }
+
         return InfinityCommandResult.ForwardToAiChat
+    }
+
+    private fun extractUserNameToRemember(text: String): String? {
+        val trimmed = text.trim()
+        val lower = trimmed.lowercase(Locale.getDefault())
+        if (lower.contains("kya hai") || lower.contains("what is") || lower.contains("?")) {
+            return null
+        }
+
+        val patterns = listOf(
+            Regex("""(?i)(?:mera\s+(?:naam|name)\s+)(.+?)(?:\s+(?:hai|h|he|hain))?$"""),
+            Regex("""(?i)(?:my\s+name\s+is\s+)(.+)$"""),
+            Regex("""(?i)(?:call\s+me\s+)(.+)$"""),
+            Regex("""(?i)(?:remember\s+(?:that\s+)?my\s+name\s+is\s+)(.+)$"""),
+            Regex("""(?i)(?:i\s+am\s+called\s+)(.+)$"""),
+            Regex("""(?:मेरा\s+नाम\s+)(.+?)(?:\s+है)?$""")
+        )
+
+        for (pattern in patterns) {
+            val match = pattern.find(trimmed)
+            if (match != null) {
+                val rawName = match.groupValues[1]
+                    .replace(Regex("""(?i)\b(hai|hain|please|yaad|rakho|save|karo|to|use|bhi|pata|hona|chahie)\b.*"""), "")
+                    .trim(' ', '.', ',', '!', '"', '\'')
+                if (rawName.length in 2..40 && !rawName.any { it.isDigit() }) {
+                    return rawName.split(Regex("\\s+"))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ") { part ->
+                            part.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) }
+                        }
+                }
+            }
+        }
+        return null
     }
 
     private fun handleCallCommand(

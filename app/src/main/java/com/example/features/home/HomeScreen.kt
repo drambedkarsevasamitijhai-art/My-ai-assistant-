@@ -100,6 +100,7 @@ fun HomeScreen(
     onSpeakText: (String) -> Unit = {},
     onStopSpeaking: () -> Unit = {},
     onCloseApp: () -> Unit = {},
+    isAssistantSpeaking: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAiInfinityColors.current
@@ -270,7 +271,8 @@ fun HomeScreen(
                 onNavigate = onNavigate,
                 onSpeakText = onSpeakText,
                 onStopSpeaking = onStopSpeaking,
-                onCloseApp = onCloseApp
+                onCloseApp = onCloseApp,
+                isAssistantSpeaking = isAssistantSpeaking
             )
         }
 

@@ -46,48 +46,93 @@ class AiEngineService(
         allowLocalFallback: Boolean = true
     ): AiExecutionResult = withContext(Dispatchers.IO) {
         val telemetry = telemetryProvider.snapshot()
+        val userName = prefs.userName.trim()
+        val personalizedSystem = if (userName.isNotBlank() && !systemInstruction.contains(userName, ignoreCase = true)) {
+            "$systemInstruction The user's name is $userName."
+        } else {
+            systemInstruction
+        }
 
-        if (prefs.providerType == AiProviderType.LOCAL_ENGINE || !prefs.isOnlineModeEnabled) {
-            return@withContext if (allowLocalFallback) {
-                AiExecutionResult.Success(
-                    text = runOnDeviceLocalEngine(prompt, systemInstruction),
-                    providerLabel = "On-Device Local Engine",
+        // Instant deterministic math calculation works 100% accurately both offline & online
+        if (allowLocalFallback) {
+            InfinityKnowledgeBrain.trySolveMath(prompt)?.let { mathAnswer ->
+                return@withContext AiExecutionResult.Success(
+                    text = mathAnswer,
+                    providerLabel = "Infinity Math Solver",
                     isCloud = false
-                )
-            } else {
-                AiExecutionResult.OfflineOrUnavailable(
-                    "Cloud AI is disabled while Offline Mode or Local Engine is active. Switch to Online Mode in AI Core."
                 )
             }
         }
 
-        if (!telemetry.isNetworkConnected) {
-            return@withContext if (allowLocalFallback) {
-                AiExecutionResult.Success(
-                    text = "[Offline Fallback — No Network Detected]\n\n" + runOnDeviceLocalEngine(prompt, systemInstruction),
-                    providerLabel = "On-Device Local Engine (Offline)",
-                    isCloud = false
-                )
-            } else {
-                AiExecutionResult.OfflineOrUnavailable("No active internet connection detected.")
+        val hasCloudKey = when (prefs.providerType) {
+            AiProviderType.GEMINI_REST -> !secretManager.resolveGeminiApiKey().isNullOrBlank()
+            AiProviderType.OPENAI_COMPATIBLE -> !secretManager.resolveOpenAiCompatibleKey().isNullOrBlank()
+            AiProviderType.LOCAL_ENGINE -> false
+        }
+
+        val canCallConfiguredCloud = prefs.providerType != AiProviderType.LOCAL_ENGINE &&
+            prefs.isOnlineModeEnabled &&
+            telemetry.isNetworkConnected &&
+            prefs.hasExternalAiConsent &&
+            hasCloudKey
+
+        if (canCallConfiguredCloud) {
+            val cloudResult = when (prefs.providerType) {
+                AiProviderType.GEMINI_REST -> callGeminiRest(prompt, personalizedSystem, prefs.activeModelId)
+                AiProviderType.OPENAI_COMPATIBLE -> callOpenAiCompatible(prompt, personalizedSystem, prefs)
+                AiProviderType.LOCAL_ENGINE -> AiExecutionResult.OfflineOrUnavailable("Local engine active")
+            }
+            if (cloudResult is AiExecutionResult.Success || !allowLocalFallback) {
+                return@withContext cloudResult
             }
         }
 
-        if (!prefs.hasExternalAiConsent) {
-            return@withContext AiExecutionResult.ConsentRequired(
-                "External AI data consent is required before sending your prompt to ${prefs.providerType.displayName}."
+        if (!allowLocalFallback) {
+            return@withContext when {
+                prefs.providerType == AiProviderType.LOCAL_ENGINE || !prefs.isOnlineModeEnabled ->
+                    AiExecutionResult.OfflineOrUnavailable(
+                        "Cloud AI is disabled while Offline Mode or Local Engine is active. Switch to Online Mode in AI Core."
+                    )
+                !telemetry.isNetworkConnected ->
+                    AiExecutionResult.OfflineOrUnavailable("No active internet connection detected.")
+                !prefs.hasExternalAiConsent ->
+                    AiExecutionResult.ConsentRequired(
+                        "External AI data consent is required before sending your prompt to ${prefs.providerType.displayName}."
+                    )
+                else ->
+                    AiExecutionResult.OfflineOrUnavailable(
+                        "No API key configured for ${prefs.providerType.displayName}. Add your key in AI Core."
+                    )
+            }
+        }
+
+        // 1. Offline Subject Brain (Maths, English, Science, Paryavaran, GK)
+        InfinityKnowledgeBrain.tryAnswerSubjectOffline(prompt, userName)?.let { subjectAnswer ->
+            return@withContext AiExecutionResult.Success(
+                text = subjectAnswer,
+                providerLabel = "Infinity Knowledge Core",
+                isCloud = false
             )
         }
 
-        return@withContext when (prefs.providerType) {
-            AiProviderType.GEMINI_REST -> callGeminiRest(prompt, systemInstruction, prefs.activeModelId)
-            AiProviderType.OPENAI_COMPATIBLE -> callOpenAiCompatible(prompt, systemInstruction, prefs)
-            AiProviderType.LOCAL_ENGINE -> AiExecutionResult.Success(
-                runOnDeviceLocalEngine(prompt, systemInstruction),
-                "On-Device Local Engine",
-                false
-            )
+        // 2. Live Wikipedia Knowledge Lookup (free, no API key required) when online
+        if (prefs.isOnlineModeEnabled && telemetry.isNetworkConnected) {
+            InfinityKnowledgeBrain.fetchWikipediaSummary(prompt, client)?.let { wikiSummary ->
+                val greetingPrefix = if (userName.isNotBlank()) "$userName, here is what I found: " else ""
+                return@withContext AiExecutionResult.Success(
+                    text = "$greetingPrefix$wikiSummary",
+                    providerLabel = "Infinity Web Knowledge",
+                    isCloud = true
+                )
+            }
         }
+
+        // 3. Local analyzer fallback
+        return@withContext AiExecutionResult.Success(
+            text = runOnDeviceLocalEngine(prompt, personalizedSystem, userName),
+            providerLabel = if (telemetry.isNetworkConnected) "Infinity Local Core" else "Infinity Local Core (Offline)",
+            isCloud = false
+        )
     }
 
     private fun callGeminiRest(
@@ -208,7 +253,9 @@ class AiEngineService(
         }
     }
 
-    fun runOnDeviceLocalEngine(prompt: String, contextHint: String): String {
+    fun runOnDeviceLocalEngine(prompt: String, contextHint: String, userName: String = ""): String {
+        InfinityKnowledgeBrain.tryAnswerSubjectOffline(prompt, userName)?.let { return it }
+
         val trimmed = prompt.trim()
         val words = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
         val sentences = trimmed.split(Regex("[.!?]+")).map { it.trim() }.filter { it.isNotBlank() }
@@ -224,23 +271,14 @@ class AiEngineService(
                     .replace(Regex("\\s+"), " ")
                     .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                     .let { if (it.isNotEmpty() && !it.endsWith(".") && !it.endsWith("!") && !it.endsWith("?")) "$it." else it }
-                "[On-Device Local Cleanup]\n$normalized\n\n(Note: Deep semantic rewriting requires Online AI Provider mode.)"
+                "[On-Device Local Cleanup]\n$normalized"
             }
             contextHint.contains("Code", ignoreCase = true) || lower.contains("kotlin") || lower.contains("html") -> {
-                "[On-Device Code Scaffold]\n// Generated locally by AI Infinity Offline Core\n// Request: ${trimmed.take(80)}\nfun executeModuleTask(input: String): String {\n    require(input.isNotBlank()) { \"Input must not be empty\" }\n    return \"Processed: \$input\"\n}\n\n(Switch to Online Mode with a configured API key for full multi-file AI generation.)"
+                "[On-Device Code Scaffold]\n// Generated locally by AI Infinity Offline Core\n// Request: ${trimmed.take(80)}\nfun executeModuleTask(input: String): String {\n    require(input.isNotBlank()) { \"Input must not be empty\" }\n    return \"Processed: \$input\"\n}"
             }
             else -> {
-                val topKeywords = words
-                    .map { it.lowercase().replace(Regex("[^a-z0-9]"), "") }
-                    .filter { it.length > 3 }
-                    .groupingBy { it }.eachCount()
-                    .entries.sortedByDescending { it.value }
-                    .take(5)
-                    .joinToString(", ") { it.key }
-                "[On-Device Local Engine Response]\nMode: Local-First Deterministic Analyzer (No Cloud Call Made)\n\n" +
-                    "• Analyzed Input: ${words.size} words, ${sentences.size} sentences\n" +
-                    "• Extracted Keywords: ${topKeywords.ifBlank { "none" }}\n" +
-                    "• Guidance: Configure an online AI provider key in Settings -> AI Provider & grant external consent to unlock full cloud LLM reasoning for \"$contextHint\"."
+                val greet = if (userName.isNotBlank()) "$userName, " else ""
+                "${greet}I analyzed your question about \"${trimmed.take(70)}\". Ask me about Maths calculations, English grammar, Science, Paryavaran (Environment), General Knowledge, or connect to the internet for live encyclopedic answers!"
             }
         }
     }

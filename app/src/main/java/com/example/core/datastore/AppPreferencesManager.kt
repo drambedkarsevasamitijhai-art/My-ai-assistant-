@@ -41,7 +41,8 @@ data class AppPreferences(
     val userName: String = "",
     val userMobileNumber: String = "",
     val userDateOfBirth: String = "",
-    val welcomeVoiceEnabled: Boolean = true
+    val welcomeVoiceEnabled: Boolean = true,
+    val heyInfinityHandsFreeEnabled: Boolean = true
 )
 
 class AppPreferencesManager(private val context: Context) {
@@ -68,6 +69,7 @@ class AppPreferencesManager(private val context: Context) {
         val USER_MOBILE = stringPreferencesKey("user_mobile")
         val USER_DOB = stringPreferencesKey("user_dob")
         val WELCOME_VOICE_ENABLED = booleanPreferencesKey("welcome_voice_enabled")
+        val HEY_INFINITY_HANDS_FREE = booleanPreferencesKey("hey_infinity_hands_free")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -96,7 +98,8 @@ class AppPreferencesManager(private val context: Context) {
             userName = prefs[Keys.USER_NAME] ?: "",
             userMobileNumber = prefs[Keys.USER_MOBILE] ?: "",
             userDateOfBirth = prefs[Keys.USER_DOB] ?: "",
-            welcomeVoiceEnabled = prefs[Keys.WELCOME_VOICE_ENABLED] ?: true
+            welcomeVoiceEnabled = prefs[Keys.WELCOME_VOICE_ENABLED] ?: true,
+            heyInfinityHandsFreeEnabled = prefs[Keys.HEY_INFINITY_HANDS_FREE] ?: true
         )
     }
 
@@ -160,8 +163,21 @@ class AppPreferencesManager(private val context: Context) {
         }
     }
 
+    suspend fun updateUserName(name: String) {
+        val clean = name.trim()
+        if (clean.isNotBlank()) {
+            context.dataStore.edit {
+                it[Keys.USER_NAME] = clean
+            }
+        }
+    }
+
     suspend fun setWelcomeVoiceEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.WELCOME_VOICE_ENABLED] = enabled }
+    }
+
+    suspend fun setHeyInfinityHandsFreeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HEY_INFINITY_HANDS_FREE] = enabled }
     }
 
     suspend fun updateEditorPrefs(fontSize: Int, wordWrap: Boolean, autoSave: Boolean, darkTheme: Boolean) {

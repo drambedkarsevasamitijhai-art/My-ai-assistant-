@@ -100,6 +100,7 @@ class MainActivity : FragmentActivity() {
             val loadedPrefs by viewModel.loadedPreferences.collectAsStateWithLifecycle()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
             val isUnlocked by viewModel.isSessionUnlocked.collectAsStateWithLifecycle()
+            val isAssistantSpeaking by speaker.isSpeaking.collectAsStateWithLifecycle()
 
             AiInfinityTheme(
                 themeMode = prefs.themeMode,
@@ -110,9 +111,15 @@ class MainActivity : FragmentActivity() {
                     activePrefs.isAccessCompleted &&
                     (!activePrefs.faceLockEnabled || isUnlocked)
 
+                val welcomePhrase = if (activePrefs != null && activePrefs.userName.isNotBlank()) {
+                    "Welcome to my assistant, ${activePrefs.userName}"
+                } else {
+                    "Welcome to my assistant"
+                }
+
                 LaunchedEffect(enteredAppShell) {
                     if (enteredAppShell && activePrefs.welcomeVoiceEnabled) {
-                        speaker.speak("Welcome to my assistant")
+                        speaker.speak(welcomePhrase)
                     }
                 }
 
@@ -126,10 +133,11 @@ class MainActivity : FragmentActivity() {
                     else -> {
                         AiInfinityAppShell(
                             viewModel = viewModel,
-                            onReplayWelcome = { speaker.speak("Welcome to my assistant") },
+                            onReplayWelcome = { speaker.speak(welcomePhrase) },
                             onSpeakText = { text -> speaker.speak(text) },
                             onStopSpeaking = { speaker.stop() },
-                            onCloseApp = { moveTaskToBack(true) }
+                            onCloseApp = { moveTaskToBack(true) },
+                            isAssistantSpeaking = isAssistantSpeaking
                         )
                     }
                 }
@@ -150,7 +158,8 @@ private fun AiInfinityAppShell(
     onReplayWelcome: () -> Unit,
     onSpeakText: (String) -> Unit,
     onStopSpeaking: () -> Unit,
-    onCloseApp: () -> Unit
+    onCloseApp: () -> Unit,
+    isAssistantSpeaking: Boolean
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -289,7 +298,8 @@ private fun AiInfinityAppShell(
                                 onReplayWelcome = onReplayWelcome,
                                 onSpeakText = onSpeakText,
                                 onStopSpeaking = onStopSpeaking,
-                                onCloseApp = onCloseApp
+                                onCloseApp = onCloseApp,
+                                isAssistantSpeaking = isAssistantSpeaking
                             )
                         }
                         composable(Routes.AI_TOOLS) {

@@ -265,7 +265,8 @@ fun AssistantScreen(
                     context = context,
                     prefs = prefs,
                     telemetry = viewModel.telemetry.value,
-                    onNavigate = onNavigate
+                    onNavigate = onNavigate,
+                    onSaveUserName = { viewModel.updateUserName(it) }
                 )
             } else {
                 InfinityCommandResult.ForwardToAiChat

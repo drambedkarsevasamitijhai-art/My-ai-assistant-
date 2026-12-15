@@ -185,6 +185,20 @@ class CommandCenterViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun updateUserName(name: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            preferencesManager.updateUserName(clean)
+            repository.logActivity(
+                studio = "Infinity Memory",
+                title = "Remembered User Name",
+                detail = "Saved name: $clean",
+                status = "Success"
+            )
+        }
+    }
+
     fun completeMediaAccessAndOpen(methodLabel: String = "Camera & Microphone Allowed") {
         _isSessionUnlocked.value = true
         viewModelScope.launch {
@@ -200,6 +214,10 @@ class CommandCenterViewModel(application: Application) : AndroidViewModel(applic
 
     fun setWelcomeVoiceEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesManager.setWelcomeVoiceEnabled(enabled) }
+    }
+
+    fun setHeyInfinityHandsFreeEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesManager.setHeyInfinityHandsFreeEnabled(enabled) }
     }
 
     fun reopenAccessGate() {
