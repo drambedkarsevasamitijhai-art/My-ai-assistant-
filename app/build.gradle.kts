@@ -1,4 +1,6 @@
 // import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.util.Base64
 
 plugins {
   alias(libs.plugins.android.application)
@@ -143,3 +145,40 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+val ensureDebugKeystore = tasks.register("ensureDebugKeystore") {
+  val keystoreFile = rootProject.layout.projectDirectory.file("debug.keystore").asFile
+  val base64File = rootProject.layout.projectDirectory.file("debug.keystore.base64").asFile
+  doLast {
+    if (!keystoreFile.exists()) {
+      if (base64File.exists()) {
+        val decoded = Base64.getMimeDecoder().decode(base64File.readText())
+        keystoreFile.writeBytes(decoded)
+      } else {
+        val keytool = File(System.getProperty("java.home"), "bin/keytool").absolutePath
+        val process = ProcessBuilder(
+          keytool,
+          "-genkeypair",
+          "-keystore", keystoreFile.absolutePath,
+          "-storepass", "android",
+          "-alias", "androiddebugkey",
+          "-keypass", "android",
+          "-keyalg", "RSA",
+          "-keysize", "2048",
+          "-validity", "10000",
+          "-dname", "CN=Android Debug,O=Android,C=US"
+        ).inheritIO().start()
+        if (process.waitFor() != 0) {
+          throw org.gradle.api.GradleException("Failed to generate debug.keystore via keytool")
+        }
+      }
+    }
+  }
+}
+
+tasks.configureEach {
+  if (name == "validateSigningDebug" || name == "packageDebug") {
+    dependsOn(ensureDebugKeystore)
+  }
+}
+
